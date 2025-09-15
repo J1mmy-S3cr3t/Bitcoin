@@ -23,6 +23,8 @@
 #include <index/blockfilterindex.h>
 #include <index/coinstatsindex.h>
 #include <interfaces/mining.h>
+#include <interfaces/node.h>
+#include <interfaces/snapshot.h>
 #include <kernel/coinstats.h>
 #include <logging/timer.h>
 #include <net.h>
@@ -3408,28 +3410,31 @@ static RPCMethod loadtxoutset()
         [](const RPCMethod& self, const JSONRPCRequest& request) -> UniValue
 {
     NodeContext& node = EnsureAnyNodeContext(request.context);
-    ChainstateManager& chainman = EnsureChainman(node);
     const fs::path path{AbsPathForConfigVal(EnsureArgsman(node), fs::u8path(self.Arg<std::string_view>("path")))};
-
-    FILE* file{fsbridge::fopen(path, "rb")};
-    AutoFile afile{file};
-    if (afile.IsNull()) {
-        throw JSONRPCError(
-            RPC_INVALID_PARAMETER,
-            "Couldn't open file " + path.utf8string() + " for reading.");
+    auto node_interface = interfaces::MakeNode(node);
+    node::SnapshotMetadata metadata{EnsureAnyChainman(request.context).GetParams().MessageStart()};
+    {
+        FILE* file{fsbridge::fopen(path, "rb")};
+        AutoFile afile{file};
+        if (afile.IsNull()) {
+            throw JSONRPCError(RPC_INVALID_PARAMETER, "Couldn't open file " + path.utf8string() + " for reading.");
+        }
+        try {
+            afile >> metadata;
+        } catch (const std::ios_base::failure& e) {
+            throw JSONRPCError(RPC_DESERIALIZATION_ERROR, strprintf("Unable to parse metadata: %s", e.what()));
+        }
     }
 
-    SnapshotMetadata metadata{chainman.GetParams().MessageStart()};
-    try {
-        afile >> metadata;
-    } catch (const std::ios_base::failure& e) {
-        throw JSONRPCError(RPC_DESERIALIZATION_ERROR, strprintf("Unable to parse metadata: %s", e.what()));
+    auto snapshot = node_interface->snapshot(path);
+    if (!snapshot) {
+        throw JSONRPCError(RPC_INTERNAL_ERROR, strprintf("Unable to load UTXO snapshot: %s", path.utf8string()));
+    }
+    if (!snapshot->activate()) {
+        throw JSONRPCError(RPC_INTERNAL_ERROR, strprintf("Unable to load UTXO snapshot: %s.", snapshot->getLastError()));
     }
 
-    auto activation_result{chainman.ActivateSnapshot(afile, metadata, false)};
-    if (!activation_result) {
-        throw JSONRPCError(RPC_INTERNAL_ERROR, strprintf("Unable to load UTXO snapshot: %s. (%s)", util::ErrorString(activation_result).original, path.utf8string()));
-    }
+    auto activation_result = snapshot->getActivationResult();
 
     // Because we can't provide historical blocks during tip or background sync.
     // Update local services to reflect we are a limited peer until we are fully sync.
@@ -3438,7 +3443,7 @@ static RPCMethod loadtxoutset()
     // provide the last 288 blocks, but it doesn't hurt to set it.
     node.connman->AddLocalServices(NODE_NETWORK_LIMITED);
 
-    CBlockIndex& snapshot_index{*CHECK_NONFATAL(*activation_result)};
+    const CBlockIndex& snapshot_index{*CHECK_NONFATAL(*activation_result)};
 
     UniValue result(UniValue::VOBJ);
     result.pushKV("coins_loaded", metadata.m_coins_count);
