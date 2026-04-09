@@ -7,7 +7,9 @@
 
 #include <charconv>
 #include <functional>
+#include <cstddef>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -139,7 +141,7 @@ public:
 
     //! Listen on a socket address exposing this process's init interface to
     //! clients. Throws an exception if there was an error.
-    virtual void listenAddress(std::string& address) = 0;
+    virtual void listenAddress(BindAddress& bind) = 0;
 
     //! Disconnect any incoming connections that are still connected.
     virtual void disconnectIncoming() = 0;

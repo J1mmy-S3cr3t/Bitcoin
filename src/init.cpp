@@ -1059,7 +1059,7 @@ bool AppInitParameterInteraction(const ArgsManager& args)
     const size_t max_private{args.GetBoolArg("-privatebroadcast", DEFAULT_PRIVATE_BROADCAST)
                              ? MAX_PRIVATE_BROADCAST_CONNECTIONS
                              : 0};
-    // Reserve enough FDs to account for the bare minimum, plus any manual connections, plus the bound interfaces
+    // Reserve enough FDs to account for the bare minimum, plus any manual connections, plus the bound interfaces, plus IPC connections
     int min_required_fds = MIN_CORE_FDS + MAX_ADDNODE_CONNECTIONS + nBind + static_cast<int>(ipc_bind + ipc_max_connections);
 
     // Try raising the FD limit to what we need (available_fds may be smaller than the requested amount if this fails)
@@ -1524,17 +1524,16 @@ bool AppInitMain(NodeContext& node, interfaces::BlockAndHeaderTipInfo* tip_info)
     if (interfaces::Ipc* ipc = node.init->ipc()) {
         for (const std::string& configured_address : gArgs.GetArgs("-ipcbind")) {
             std::string error;
-            auto bind{ParseIpcBindOption(configured_address, error)};
+            auto bind{interfaces::Ipc::ParseBindAddress(configured_address, error)};
             if (!bind) {
                 return InitError(Untranslated(strprintf("Invalid -ipcbind address '%s': %s", configured_address, error)));
             }
-            std::string address{std::move(bind->listen_address)};
             try {
-                ipc->listenAddress(address);
+                ipc->listenAddress(*bind);
             } catch (const std::exception& e) {
                 return InitError(Untranslated(strprintf("Unable to bind to IPC address '%s'. %s", configured_address, e.what())));
             }
-            LogInfo("Listening for IPC requests on address %s", address);
+            LogInfo("Listening for IPC requests on address %s", bind->address);
         }
     }
 
