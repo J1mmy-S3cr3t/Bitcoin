@@ -111,12 +111,7 @@ std::vector<PrivateBroadcast::TxBroadcastInfo> PrivateBroadcast::GetBroadcastInf
     entries.reserve(m_transactions.size());
 
     for (const auto& [tx, state] : m_transactions) {
-        std::vector<PeerSendInfo> peers;
-        peers.reserve(state.send_statuses.size());
-        for (const auto& status : state.send_statuses) {
-            peers.emplace_back(PeerSendInfo{.address = status.address, .sent = status.picked, .received = status.confirmed});
-        }
-        entries.emplace_back(TxBroadcastInfo{.tx = tx, .time_added = state.time_added, .peers = std::move(peers)});
+        entries.emplace_back(TxBroadcastInfo{.tx = tx, .status = state});
     }
 
     return entries;

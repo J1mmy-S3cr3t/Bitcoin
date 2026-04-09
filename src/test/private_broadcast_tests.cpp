@@ -60,8 +60,8 @@ BOOST_AUTO_TEST_CASE(basic)
     const auto check_peer_counts{[&](size_t tx1_peer_count, size_t tx2_peer_count) {
         const auto infos{pb.GetBroadcastInfo()};
         BOOST_CHECK_EQUAL(infos.size(), 2);
-        BOOST_CHECK_EQUAL(find_tx_info(infos, tx1).peers.size(), tx1_peer_count);
-        BOOST_CHECK_EQUAL(find_tx_info(infos, tx2).peers.size(), tx2_peer_count);
+        BOOST_CHECK_EQUAL(find_tx_info(infos, tx1).status.send_statuses.size(), tx1_peer_count);
+        BOOST_CHECK_EQUAL(find_tx_info(infos, tx2).status.send_statuses.size(), tx2_peer_count);
     }};
 
     check_peer_counts(/*tx1_peer_count=*/0, /*tx2_peer_count=*/0);
@@ -109,16 +109,16 @@ BOOST_AUTO_TEST_CASE(basic)
     const auto infos{pb.GetBroadcastInfo()};
     BOOST_CHECK_EQUAL(infos.size(), 2);
     {
-        const auto& peers{find_tx_info(infos, tx_for_recipient1).peers};
-        BOOST_CHECK_EQUAL(peers.size(), 1);
-        BOOST_CHECK_EQUAL(peers[0].address.ToStringAddrPort(), addr1.ToStringAddrPort());
-        BOOST_CHECK(peers[0].received.has_value());
+        const auto& send_statuses{find_tx_info(infos, tx_for_recipient1).status.send_statuses};
+        BOOST_CHECK_EQUAL(send_statuses.size(), 1);
+        BOOST_CHECK_EQUAL(send_statuses[0].address.ToStringAddrPort(), addr1.ToStringAddrPort());
+        BOOST_CHECK(send_statuses[0].confirmed.has_value());
     }
     {
-        const auto& peers{find_tx_info(infos, tx_for_recipient2).peers};
-        BOOST_CHECK_EQUAL(peers.size(), 1);
-        BOOST_CHECK_EQUAL(peers[0].address.ToStringAddrPort(), addr2.ToStringAddrPort());
-        BOOST_CHECK(!peers[0].received.has_value());
+        const auto& send_statuses{find_tx_info(infos, tx_for_recipient2).status.send_statuses};
+        BOOST_CHECK_EQUAL(send_statuses.size(), 1);
+        BOOST_CHECK_EQUAL(send_statuses[0].address.ToStringAddrPort(), addr2.ToStringAddrPort());
+        BOOST_CHECK(!send_statuses[0].confirmed.has_value());
     }
 
     const auto stale_state{pb.GetStale()};
@@ -155,6 +155,55 @@ BOOST_AUTO_TEST_CASE(stale_unpicked_tx)
     const auto stale_state{pb.GetStale()};
     BOOST_REQUIRE_EQUAL(stale_state.size(), 1);
     BOOST_CHECK_EQUAL(stale_state[0], tx);
+}
+
+BOOST_AUTO_TEST_CASE(snapshot_structural_invariant)
+{
+    SetMockTime(Now<NodeSeconds>());
+
+    PrivateBroadcast pb;
+    const auto tx{MakeDummyTx(/*id=*/100, /*num_witness=*/0)};
+    BOOST_REQUIRE(pb.Add(tx));
+
+    // Snapshot of a freshly added transaction preserves time_added and has no send statuses.
+    {
+        const auto infos{pb.GetBroadcastInfo()};
+        BOOST_REQUIRE_EQUAL(infos.size(), 1);
+        const auto& info{infos[0]};
+        BOOST_CHECK_EQUAL(info.tx, tx);
+        BOOST_CHECK(info.status.time_added <= NodeClock::now());
+        BOOST_CHECK_EQUAL(info.status.send_statuses.size(), 0);
+    }
+
+    // After picking for two peers, snapshot reflects both send statuses.
+    in_addr ipv4Addr;
+    ipv4Addr.s_addr = 0xa0b0c001;
+    const CService addr1{ipv4Addr, 1111};
+    const CService addr2{ipv4Addr, 2222};
+    pb.PickTxForSend(/*will_send_to_nodeid=*/NodeId{10}, /*will_send_to_address=*/addr1);
+    pb.PickTxForSend(/*will_send_to_nodeid=*/NodeId{20}, /*will_send_to_address=*/addr2);
+
+    {
+        const auto infos{pb.GetBroadcastInfo()};
+        BOOST_REQUIRE_EQUAL(infos.size(), 1);
+        const auto& info{infos[0]};
+        BOOST_CHECK_EQUAL(info.status.send_statuses.size(), 2);
+        BOOST_CHECK_EQUAL(info.status.send_statuses[0].address.ToStringAddrPort(), addr1.ToStringAddrPort());
+        BOOST_CHECK_EQUAL(info.status.send_statuses[1].address.ToStringAddrPort(), addr2.ToStringAddrPort());
+        BOOST_CHECK(!info.status.send_statuses[0].confirmed.has_value());
+        BOOST_CHECK(!info.status.send_statuses[1].confirmed.has_value());
+    }
+
+    // After confirmation, snapshot reflects confirmed state.
+    pb.NodeConfirmedReception(NodeId{10});
+
+    {
+        const auto infos{pb.GetBroadcastInfo()};
+        BOOST_REQUIRE_EQUAL(infos.size(), 1);
+        const auto& info{infos[0]};
+        BOOST_CHECK(info.status.send_statuses[0].confirmed.has_value());
+        BOOST_CHECK(!info.status.send_statuses[1].confirmed.has_value());
+    }
 }
 
 BOOST_AUTO_TEST_SUITE_END()
