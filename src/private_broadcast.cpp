@@ -12,7 +12,7 @@ bool PrivateBroadcast::Add(const CTransactionRef& tx)
     EXCLUSIVE_LOCKS_REQUIRED(!m_mutex)
 {
     LOCK(m_mutex);
-    const bool inserted{m_transactions.try_emplace(tx).second};
+    const bool inserted{m_transactions.try_emplace(tx, TxBroadcastInfo{.tx = tx}).second};
     return inserted;
 }
 
@@ -110,8 +110,8 @@ std::vector<PrivateBroadcast::TxBroadcastInfo> PrivateBroadcast::GetBroadcastInf
     std::vector<TxBroadcastInfo> entries;
     entries.reserve(m_transactions.size());
 
-    for (const auto& [tx, state] : m_transactions) {
-        entries.emplace_back(TxBroadcastInfo{.tx = tx, .status = state});
+    for (const auto& entry : m_transactions) {
+        entries.emplace_back(entry.second);
     }
 
     return entries;

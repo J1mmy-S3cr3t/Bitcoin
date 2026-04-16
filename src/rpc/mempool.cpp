@@ -184,9 +184,9 @@ static RPCMethod getprivatebroadcastinfo()
                 o.pushKV("txid", tx_info.tx->GetHash().ToString());
                 o.pushKV("wtxid", tx_info.tx->GetWitnessHash().ToString());
                 o.pushKV("hex", EncodeHexTx(*tx_info.tx));
-                o.pushKV("time_added", TicksSinceEpoch<std::chrono::seconds>(tx_info.status.time_added));
+                o.pushKV("time_added", TicksSinceEpoch<std::chrono::seconds>(tx_info.time_added));
                 UniValue peers(UniValue::VARR);
-                for (const auto& ss : tx_info.status.send_statuses) {
+                for (const auto& ss : tx_info.send_statuses) {
                     UniValue p(UniValue::VOBJ);
                     p.pushKV("address", ss.address.ToStringAddrPort());
                     p.pushKV("sent", TicksSinceEpoch<std::chrono::seconds>(ss.picked));
