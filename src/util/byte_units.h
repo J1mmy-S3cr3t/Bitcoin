@@ -7,14 +7,15 @@
 
 #include <util/overflow.h>
 
+#include <limits>
 #include <stdexcept>
 
 //! Overflow-safe conversion of MiB to bytes.
-constexpr size_t operator""_MiB(unsigned long long mebibytes)
+consteval uint64_t operator""_MiB(unsigned long long mebibytes)
 {
     auto bytes{CheckedLeftShift(mebibytes, 20)};
-    if (!bytes || *bytes > std::numeric_limits<size_t>::max()) {
-        throw std::overflow_error("MiB value too large for size_t byte conversion");
+    if (!bytes || *bytes > std::numeric_limits<uint64_t>::max()) {
+        throw std::overflow_error("MiB value too large for uint64_t byte conversion");
     }
     return *bytes;
 }
