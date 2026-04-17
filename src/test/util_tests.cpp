@@ -1827,12 +1827,30 @@ BOOST_AUTO_TEST_CASE(saturating_left_shift_test)
     TestSaturatingLeftShift<int64_t>();
 }
 
+template <template <class, auto...> class Op, class Int, auto v>
+concept is_valid = requires { typename Op<Int, v>; };
+
+template <class Int, auto v, auto eval = Int{operator""_MiB(v)}>
+struct call_operator_MiB {
+};
+
 BOOST_AUTO_TEST_CASE(mib_string_literal_test)
 {
     BOOST_CHECK_EQUAL(0_MiB, 0);
     BOOST_CHECK_EQUAL(1_MiB, 1024 * 1024);
-    const auto max_mib{std::numeric_limits<size_t>::max() >> 20};
-    BOOST_CHECK_EXCEPTION(operator""_MiB(static_cast<unsigned long long>(max_mib) + 1), std::overflow_error, HasReason("MiB value too large for size_t byte conversion"));
+
+    {
+        using Int = uint64_t;
+        constexpr auto max_mib{std::numeric_limits<Int>::max() >> 20};
+        static_assert(is_valid<call_operator_MiB, Int, max_mib>);
+        static_assert(!is_valid<call_operator_MiB, Int, max_mib + 1>);
+    }
+    {
+        using Int = uint32_t;
+        constexpr auto max_mib{std::numeric_limits<Int>::max() >> 20};
+        static_assert(is_valid<call_operator_MiB, Int, max_mib>);
+        static_assert(!is_valid<call_operator_MiB, Int, max_mib + 1>);
+    }
 }
 
 BOOST_AUTO_TEST_CASE(ceil_div_test)
