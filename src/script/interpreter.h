@@ -9,21 +9,26 @@
 #include <consensus/amount.h>
 #include <hash.h>
 #include <primitives/transaction.h>
+#include <script/script.h>
+// script_error.h is exported because there should rarely be a case where it is
+// included without interpreter.h
 #include <script/script_error.h> // IWYU pragma: export
+// verify_flags.h is exported because it defines the common SCRIPT_VERIFY_*
+// type alias used by the interpreter interface
 #include <script/verify_flags.h> // IWYU pragma: export
-#include <span.h>
 #include <uint256.h>
 
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <optional>
+#include <span>
+#include <string>
+#include <utility>
 #include <vector>
 
 class CPubKey;
-class CScript;
-class CScriptNum;
 class XOnlyPubKey;
-struct CScriptWitness;
 
 /** Signature hash types/flags */
 enum

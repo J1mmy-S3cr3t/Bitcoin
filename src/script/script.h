@@ -8,14 +8,16 @@
 
 #include <attributes.h>
 #include <crypto/common.h>
+// prevector.h is exported because it exists primarily to represent scripts
 #include <prevector.h> // IWYU pragma: export
 #include <serialize.h>
 #include <uint256.h>
 #include <util/hash_type.h>
 
 #include <cassert>
+#include <cstddef>
 #include <cstdint>
-#include <cstring>
+#include <iterator>
 #include <limits>
 #include <span>
 #include <stdexcept>
