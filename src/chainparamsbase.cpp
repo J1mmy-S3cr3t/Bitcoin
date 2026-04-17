@@ -6,9 +6,14 @@
 #include <chainparamsbase.h>
 
 #include <common/args.h>
+#include <crypto/hex_base.h>
+#include <hash.h>
+#include <kernel/chainparams.h>
 #include <tinyformat.h>
 #include <util/chaintype.h>
+#include <util/strencodings.h>
 
+#include <algorithm>
 #include <cassert>
 
 void SetupChainParamsBaseOptions(ArgsManager& argsman)
@@ -33,6 +38,28 @@ const CBaseChainParams& BaseParams()
     return *globalChainBaseParams;
 }
 
+std::string GetSignetDataDir()
+{
+    std::string base_data_dir = "signet";
+    const std::string challenge_hex = gArgs.GetArg("-signetchallenge", "");
+    if (challenge_hex.empty()) {
+        return base_data_dir;
+    }
+
+    const std::vector<uint8_t> challenge_bytes = ParseHex<uint8_t>(challenge_hex);
+    HashWriter h{};
+    h << challenge_bytes;
+    const uint256 hash = h.GetHash();
+    MessageStartChars msg_start;
+    std::copy_n(hash.begin(), 4, msg_start.begin());
+
+    const MessageStartChars default_msg_start = CChainParams::SigNet({})->MessageStart();
+    if (msg_start == default_msg_start) {
+        return base_data_dir;
+    }
+    return base_data_dir + "_" + HexStr(msg_start);
+}
+
 /**
  * Port numbers for incoming Tor connections (8334, 18334, 38334, 48334, 18445) have
  * been chosen arbitrarily to keep ranges of used ports tight.
@@ -47,7 +74,7 @@ std::unique_ptr<CBaseChainParams> CreateBaseChainParams(const ChainType chain)
     case ChainType::TESTNET4:
         return std::make_unique<CBaseChainParams>("testnet4", 48332);
     case ChainType::SIGNET:
-        return std::make_unique<CBaseChainParams>("signet", 38332);
+        return std::make_unique<CBaseChainParams>(GetSignetDataDir(), 38332);
     case ChainType::REGTEST:
         return std::make_unique<CBaseChainParams>("regtest", 18443);
     }
@@ -56,6 +83,9 @@ std::unique_ptr<CBaseChainParams> CreateBaseChainParams(const ChainType chain)
 
 void SelectBaseParams(const ChainType chain)
 {
-    globalChainBaseParams = CreateBaseChainParams(chain);
+    // We need to call SelectConfigNetwork before CreateBaseChainParams since we
+    // check -signetchallenge in CreateBaseChainParams to determine the signet
+    // datadir.
     gArgs.SelectConfigNetwork(ChainTypeToString(chain));
+    globalChainBaseParams = CreateBaseChainParams(chain);
 }
