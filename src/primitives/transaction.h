@@ -403,4 +403,28 @@ struct CMutableTransaction
 typedef std::shared_ptr<const CTransaction> CTransactionRef;
 template <typename Tx> static inline CTransactionRef MakeTransactionRef(Tx&& txIn) { return std::make_shared<const CTransaction>(std::forward<Tx>(txIn)); }
 
+namespace std {
+/**
+ * Redeclaration of the primary template. Workaround for:
+ * https://github.com/include-what-you-use/include-what-you-use/issues/2007#issuecomment-4259615468
+ */
+#ifdef _LIBCPP_ABI_NAMESPACE
+// Avoid ambiguity: libc++ std::hash is typically std::__1::hash
+inline namespace _LIBCPP_ABI_NAMESPACE {
+#endif
+template <class T>
+struct hash; // IWYU pragma: keep
+#ifdef _LIBCPP_ABI_NAMESPACE
+} // inline namespace
+#endif
+
+/** Disable default std::hash for CTransactionRef to prevent accidentally
+ *  comparing by pointer. Use CTransactionRefSaltedHash or provide a custom
+ *  hasher. */
+template <>
+struct hash<CTransactionRef> {
+    size_t operator()(const CTransactionRef&) const = delete;
+};
+} // namespace std
+
 #endif // BITCOIN_PRIMITIVES_TRANSACTION_H
